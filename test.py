@@ -131,13 +131,9 @@ def prompt_player_speech(player):
     log(f"Prompted {player.name} for speech")
 
     parsed_response = generate_parsed_response_from_player(player, SpeechResponse)
-
     store_response(player, parsed_response.thought_reasoning)
-    broadcast(parsed_response.speech, player.name) # The speaker remembers their words this way
-
     log(f"{player.name} ({player.role.value['name']}) thought: {parsed_response.thought_reasoning}")
-    log(f"{player.name} ({player.role.value['name']}) said: {parsed_response.speech}\n")
-    
+    broadcast(parsed_response.speech, player) # The speaker remembers their words this way
     return parsed_response
 
 #--------------------------------------------------------------------------------------------------
@@ -150,14 +146,19 @@ def tell_player(player, text, skip_log=False):
     if not skip_log:
         log(f"[Told {player.name}] {text}")
 
-def broadcast(text, speaker_name=None):
+def broadcast(text, speaker=None):
     for player in players:
-        if speaker_name is None:
+        if speaker is None:
             tell_player(player, text, True)
-        elif player.name == speaker_name:
+        elif player.name == speaker.name:
             tell_player(player, f"You said: {text}", True)
         else:
-            tell_player(player, f"{speaker_name} said: {text}", True)
+            tell_player(player, f"{speaker.name} said: {text}", True)
+
+    if speaker:
+        log(f"{speaker.name} ({speaker.role.value['name']}) said: {text}")
+    else:
+        log(f"[Broadcast] {text}")
 
 #--------------------------------------------------------------------------------------------------
 #   GAME FUNCTIONS
@@ -167,10 +168,10 @@ def seed_system_prompts():
     for player in players:
         system_prompt = (
             f"You are playing a game of Neighbors."
-            f"\n{game_rules}"
-            f"\nYou are {player.name}."
+            f"\n\n{game_rules}"
+            f"\n\nYou are {player.name}."
             f"\nYou are a {player.role.value['name']}."
-            f"\n{get_goal_prompt(player)}\n"
+            f"\n{get_goal_prompt(player)}"
         )
 
         if player.persona:
@@ -232,7 +233,7 @@ def spotting_phase():
 
 def discussion_phase():
     log("Discussion phase started")
-    broadcast(f"The neighbors gather to discuss.")
+    broadcast("The neighbors gather to discuss.")
     for player in get_remaining_players():
         prompt_player_speech(player)
 
@@ -242,6 +243,7 @@ def discussion_phase():
 
 init_phase()
 remind_gamestate()
+broadcast("It is Day 1 with no prior information.")
 departure_phase()
 spotting_phase()
 discussion_phase()
