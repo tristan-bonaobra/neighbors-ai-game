@@ -101,7 +101,7 @@ def get_remaining_players():
 
 def get_goal_prompt(player):
     if player.role.value["is_town"]:
-        return "Identify and vote out the SPY before all neighbors are captured."
+        return "Identify and vote out the top suspect before all neighbors are captured."
     else:
         return "Blend in, avoid suspicion, and eliminate everyone without getting caught."
 
@@ -110,7 +110,7 @@ def store_response(player, text):
 
 def generate_parsed_response_from_player(player, response_model):
     response = ollama.chat(
-        model="llama3.2:3b",
+        model="llama3.1:8b",
         messages=player.chat_history,
         format=response_model.model_json_schema(),
         options={"num_ctx": 4096}
@@ -170,15 +170,6 @@ def broadcast(text, speaker=None):
     else:
         log(f"[Broadcast] {text}")
 
-def sanity_check(player):
-    message = (
-        f"You are {player.name}."
-        f"\nYou are a {player.role.value['name']}."
-        f"\n{get_goal_prompt(player)}"
-    )
-    if player.persona: message += f"\n{player.persona}"
-    tell_player(player, message)
-
 #--------------------------------------------------------------------------------------------------
 #   GAME FUNCTIONS
 #--------------------------------------------------------------------------------------------------
@@ -210,6 +201,36 @@ def remind_gamestate():
 
     broadcast(announcement)
 
+def get_spotting_reminder(player):
+    player_last_visited = player.last_homeowner_name_visited
+    if not player_last_visited:
+        return "You did not visit a house."
+    
+    visitors_by_house = defaultdict(list)
+    for visitor in get_remaining_players():
+        if visitor.last_homeowner_name_visited:
+            visitors_by_house[visitor.last_homeowner_name_visited].append(visitor)
+            
+    nearby_players = visitors_by_house[player_last_visited]
+    if len(nearby_players) > 1:
+        other_visitor_names = [v.name for v in nearby_players if v.name != player.name]
+        spotted_str = " + ".join(other_visitor_names)
+        return f"On the way to {player_last_visited}'s house, you spotted {spotted_str} nearby."
+    else:
+        return f"You spotted no one near {player_last_visited}'s house."
+
+def sanity_check(player):
+    message_lines = [
+        "A reminder from the user!",
+        f"You are {player.name}.",
+        player.persona,
+        get_spotting_reminder(player),
+        f"You are a {player.role.value['name']}" + (" (NOT SPY)" if player.role.value["is_town"] else "") + ".",
+        get_goal_prompt(player),
+    ]
+    message = "\n".join(line for line in message_lines if line)
+    tell_player(player, message)
+
 #--------------------------------------------------------------------------------------------------
 #   GAME PHASES
 #--------------------------------------------------------------------------------------------------
@@ -231,24 +252,6 @@ def departure_phase():
 
         prompt_player_departure(player)
 
-def spotting_phase():
-    log("Spotting phase started")
-    
-    visitors_by_house = defaultdict(list)
-
-    for player in get_remaining_players():
-        if player.last_homeowner_name_visited:
-            visitors_by_house[player.last_homeowner_name_visited].append(player)
-            
-    for homeowner_name, visitors in visitors_by_house.items():
-        if len(visitors) > 1:
-            for player in visitors:
-                other_visitor_names = [v.name for v in visitors if v.name != player.name]
-                spotted_str = " + ".join(other_visitor_names)
-                tell_player(player, f"On the way to {homeowner_name}'s house, you spotted {spotted_str} nearby.")
-        else:
-            tell_player(visitors[0], f"You spotted no one near {homeowner_name}'s house.")
-
 def discussion_phase():
     log("Discussion phase started")
     broadcast("The neighbors gather to exchange information. Whom did you bump into during your investigation?")
@@ -264,5 +267,4 @@ init_phase()
 remind_gamestate()
 broadcast("It is Day 1 with no prior information.")
 departure_phase()
-spotting_phase()
 discussion_phase()
