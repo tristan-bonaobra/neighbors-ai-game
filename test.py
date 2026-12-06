@@ -1,5 +1,6 @@
 from pydantic import BaseModel, create_model
 from dataclasses import dataclass, field
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from enum import Enum
@@ -25,9 +26,10 @@ class Player:
 
     # Gamestate
     role: Role = Role.NEIGHBOR
+    last_homeowner_name_visited: str = None
     is_captured: bool = False
     is_bugged: bool = False
-    is_ability_consumed: bool = False
+    is_action_consumed: bool = False
     chat_history: list = field(default_factory=list)
 
 class SpeechResponse(BaseModel):
@@ -73,7 +75,9 @@ players = [
 
 def log(text):
     current_time = datetime.now().strftime("%H:%M:%S")
-    print(f"[{current_time}]: {text}")
+    output = f"[{current_time}] {text}"
+    cleaned_output = " ".join(output.split())
+    print(cleaned_output)
 
 def get_captured_players():
     return [player for player in players if player.is_captured]
@@ -107,7 +111,7 @@ def generate_parsed_response_from_player(player, response_model):
 #   AI PROMPT FUNCTIONS
 #--------------------------------------------------------------------------------------------------
 
-def prompt_player_destination(player):
+def prompt_player_departure(player):
     log(f"Prompted {player.name} for destination")
 
     DestinationResponse = get_destination_response_model(player)
@@ -121,19 +125,18 @@ def prompt_player_destination(player):
 
     store_response(player, parsed_response.thought_reasoning)
     store_response(player, f"I choose to visit {destination_homeowner_name}.")
-
-    return destination_homeowner_name
+    player.last_homeowner_name_visited = destination_homeowner_name
 
 def prompt_player_speech(player):
     log(f"Prompted {player.name} for speech")
 
     parsed_response = generate_parsed_response_from_player(player, SpeechResponse)
+
+    store_response(player, parsed_response.thought_reasoning)
     broadcast(parsed_response.speech, player.name) # The speaker remembers their words this way
 
     log(f"{player.name} ({player.role.value['name']}) thought: {parsed_response.thought_reasoning}")
-    log(f"{player.name} ({player.role.value['name']}): {parsed_response.speech}\n")
-
-    store_response(player, parsed_response.thought_reasoning)
+    log(f"{player.name} ({player.role.value['name']}) said: {parsed_response.speech}\n")
     
     return parsed_response
 
@@ -141,15 +144,20 @@ def prompt_player_speech(player):
 #   CHAT FUNCTIONS
 #--------------------------------------------------------------------------------------------------
 
-def tell_player(player, text):
+def tell_player(player, text, skip_log=False):
     player.chat_history.append({"role": "user", "content": text})
 
-def broadcast(text, speaker_name):
+    if not skip_log:
+        log(f"[Told {player.name}] {text}")
+
+def broadcast(text, speaker_name=None):
     for player in players:
-        if player.name == speaker_name:
-            tell_player(player, f"You said: {text}")
+        if speaker_name is None:
+            tell_player(player, text, True)
+        elif player.name == speaker_name:
+            tell_player(player, f"You said: {text}", True)
         else:
-            tell_player(player, f"{speaker_name} said: {text}")
+            tell_player(player, f"{speaker_name} said: {text}", True)
 
 #--------------------------------------------------------------------------------------------------
 #   GAME FUNCTIONS
@@ -157,7 +165,7 @@ def broadcast(text, speaker_name):
 
 def seed_system_prompts():
     for player in players:
-        prompt = (
+        system_prompt = (
             f"You are playing a game of Neighbors."
             f"\n{game_rules}"
             f"\nYou are {player.name}."
@@ -166,9 +174,9 @@ def seed_system_prompts():
         )
 
         if player.persona:
-            prompt += f"{player.persona}"
+            system_prompt += f"{player.persona}"
             
-        player.chat_history += [{"role": "system", "content": prompt}]
+        player.chat_history += [{"role": "system", "content": system_prompt}]
 
 def assign_roles():
     spy = random.choice(players)
@@ -184,11 +192,9 @@ def remind_gamestate():
     announcement = (
         f"\n\nCaptured: {captured_names}"
         f"\n\nRemaining: {remaining_names}"
-        f"The neighbors gather to discuss."
     )
 
-    for player in remaining_players:
-        tell_player(player, announcement)
+    broadcast(announcement)
 
 #--------------------------------------------------------------------------------------------------
 #   GAME PHASES
@@ -201,19 +207,32 @@ def init_phase():
 
 def departure_phase():
     log("Departure phase started")
-
+    
     remaining_players = get_remaining_players()
-    destinations = {}
-
     for player in remaining_players:
-        target_name = prompt_player_destination(player)
-        destinations[player.name] = target_name
+        prompt_player_departure(player)
 
-    return destinations
+def spotting_phase():
+    log("Spotting phase started")
+    
+    visitors_by_house = defaultdict(list)
+
+    for player in get_remaining_players():
+        if player.last_homeowner_name_visited:
+            visitors_by_house[player.last_homeowner_name_visited].append(player)
+            
+    for homeowner_name, visitors in visitors_by_house.items():
+        if len(visitors) > 1:
+            for player in visitors:
+                other_visitor_names = [v.name for v in visitors if v.name != player.name]
+                spotted_str = " + ".join(other_visitor_names)
+                tell_player(player, f"On the way to {homeowner_name}'s house, you spotted {spotted_str} nearby.")
+        else:
+            tell_player(visitors[0], f"You spotted no one near {homeowner_name}'s house.")
 
 def discussion_phase():
     log("Discussion phase started")
-
+    broadcast(f"The neighbors gather to discuss.")
     for player in get_remaining_players():
         prompt_player_speech(player)
 
@@ -224,3 +243,5 @@ def discussion_phase():
 init_phase()
 remind_gamestate()
 departure_phase()
+spotting_phase()
+discussion_phase()
