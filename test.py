@@ -53,6 +53,11 @@ def get_destination_response_model(player):
 
 players = [
     Player(
+        name="Pepper",
+        persona="You absolutely loathe your neighbors and make it very clear that you are angry.",
+        pronouns="she/her",
+    ),
+    Player(
         name="Nacho",
         persona=None, # Default personality
         pronouns="he/him",
@@ -66,6 +71,11 @@ players = [
         name="Pickles",
         persona="You are unbothered and unparticipative and would rather skip to the vote.",
         pronouns="she/her",
+    ),
+    Player(
+        name="Peel",
+        persona="You really like bananas. You want to be voted out, so that you can go back to eating bananas.",
+        pronouns="he/him",
     ),
 ]
 
@@ -162,10 +172,11 @@ def broadcast(text, speaker=None):
 
 def sanity_check(player):
     message = (
-        f"\n\nYou are {player.name}."
+        f"You are {player.name}."
         f"\nYou are a {player.role.value['name']}."
         f"\n{get_goal_prompt(player)}"
     )
+    if player.persona: message += f"\n{player.persona}"
     tell_player(player, message)
 
 #--------------------------------------------------------------------------------------------------
@@ -178,8 +189,6 @@ def seed_system_prompts():
             f"You are playing a game of Neighbors."
             f"\n\n{game_rules}"
         )
-
-        if player.persona: system_prompt += f"{player.persona}"
             
         player.chat_history += [{"role": "system", "content": system_prompt}]
 
@@ -191,8 +200,8 @@ def remind_gamestate():
     captured_players = get_captured_players()
     remaining_players = get_remaining_players()
 
-    captured_names = ", ".join(player.name for player in captured_players) if captured_players else "None"
-    remaining_names = ", ".join(player.name for player in remaining_players)
+    captured_names = ", ".join(f"{player.name} ({player.pronouns})" for player in captured_players) if captured_players else "None"
+    remaining_names = ", ".join(f"{player.name} ({player.pronouns})" for player in remaining_players)
 
     announcement = (
         f"\n\nCaptured: {captured_names}"
@@ -212,10 +221,14 @@ def init_phase():
 
 def departure_phase():
     log("Departure phase started")
-    broadcast("Time to investigate. Choose a remaining player's house to visit.")
-    
+
     remaining_players = get_remaining_players()
     for player in remaining_players:
+        if player.role.value["is_town"]:
+            tell_player(player, "As TOWN, you must choose a player's house to investigate.")
+        else:
+            tell_player(player, "As SPY, you must choose a player's house to bug or pretend to investigate.")
+
         prompt_player_departure(player)
 
 def spotting_phase():
@@ -238,7 +251,7 @@ def spotting_phase():
 
 def discussion_phase():
     log("Discussion phase started")
-    broadcast("The neighbors gather to discuss.")
+    broadcast("The neighbors gather to exchange information. Whom did you bump into during your investigation?")
     for player in get_remaining_players():
         sanity_check(player)
         prompt_player_speech(player)
