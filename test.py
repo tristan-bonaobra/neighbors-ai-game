@@ -103,6 +103,7 @@ def generate_parsed_response_from_player(player, response_model):
         model="llama3.2:3b",
         messages=player.chat_history,
         format=response_model.model_json_schema(),
+        options={"num_ctx": 4096}
     )
     parsed_response = response_model.model_validate_json(response.message.content)
     return parsed_response
@@ -116,7 +117,6 @@ def prompt_player_departure(player):
 
     DestinationResponse = get_destination_response_model(player)
 
-    tell_player(player, "Time to investigate. Choose a remaining player's house to visit.")
     parsed_response = generate_parsed_response_from_player(player, DestinationResponse)
     destination_homeowner_name = parsed_response.destination.value
 
@@ -160,6 +160,14 @@ def broadcast(text, speaker=None):
     else:
         log(f"[Broadcast] {text}")
 
+def sanity_check(player):
+    message = (
+        f"\n\nYou are {player.name}."
+        f"\nYou are a {player.role.value['name']}."
+        f"\n{get_goal_prompt(player)}"
+    )
+    tell_player(player, message)
+
 #--------------------------------------------------------------------------------------------------
 #   GAME FUNCTIONS
 #--------------------------------------------------------------------------------------------------
@@ -169,13 +177,9 @@ def seed_system_prompts():
         system_prompt = (
             f"You are playing a game of Neighbors."
             f"\n\n{game_rules}"
-            f"\n\nYou are {player.name}."
-            f"\nYou are a {player.role.value['name']}."
-            f"\n{get_goal_prompt(player)}"
         )
 
-        if player.persona:
-            system_prompt += f"{player.persona}"
+        if player.persona: system_prompt += f"{player.persona}"
             
         player.chat_history += [{"role": "system", "content": system_prompt}]
 
@@ -208,6 +212,7 @@ def init_phase():
 
 def departure_phase():
     log("Departure phase started")
+    broadcast("Time to investigate. Choose a remaining player's house to visit.")
     
     remaining_players = get_remaining_players()
     for player in remaining_players:
@@ -235,6 +240,7 @@ def discussion_phase():
     log("Discussion phase started")
     broadcast("The neighbors gather to discuss.")
     for player in get_remaining_players():
+        sanity_check(player)
         prompt_player_speech(player)
 
 #--------------------------------------------------------------------------------------------------

@@ -9,6 +9,11 @@ Every morning, the Spy plants a bug in one house to be raided at any time. The r
 3. By sundown, gather at the station to report and vote on a suspect. If majority is won, the suspect is arrested.
 4. By night, the Spy may choose one bugged house to be raided. The homeowner is reported missing first thing in the morning.
 
+## Tips & Tricks
+
+For Town:
+1. Abstaining on Day 1 is a safe play to gather information before risking a mislynch.
+
 ## Town Roles
 
 | Town Role | Action |
