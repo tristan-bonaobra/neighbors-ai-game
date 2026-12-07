@@ -219,7 +219,7 @@ def prompt_player_departure(player):
     destination_homeowner_name = parsed_response.destination.value
 
     add_history(player, "assistant", parsed_response.thought_reasoning)
-    add_history(player, "assistant", f"I'll visit {destination_homeowner_name}.")
+    add_history(player, "assistant", f"I visited {destination_homeowner_name}.")
 
     player.last_homeowner_name_visited = destination_homeowner_name
 
