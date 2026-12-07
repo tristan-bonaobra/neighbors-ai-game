@@ -139,7 +139,7 @@ def add_history(player, role, text, skip_log=False):
 def add_history_all(text, role):
     log(f"[Broadcast]: <game> {text}")
     for player in players:
-        add_history(player, role, text)
+        add_history(player, role, text, True)
 
 def add_history_all_as_player(text, player):
     log(f"[Broadcast]: <{player.name}> {text}")
