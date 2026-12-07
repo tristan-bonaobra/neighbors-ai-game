@@ -12,4 +12,5 @@ Every morning, the Spy plants a bug in one house to be raided at any time. The r
 ## Tips & Tricks
 
 For Town:
-1. Abstaining on Day 1 is a safe play to gather information before risking a mislynch.
+1. Silence helps the Spy. Force every neighbor to account for their whereabouts and call out anyone whose story doesn't line up.
+2. Abstaining on Day 1 is a safe play to gather information before risking a mislynch.

@@ -31,7 +31,7 @@ class Phase(Enum):
         "Town with power roles may choose to use their ability on the house they chose to visit."
         f"\nThe SPY may choose to bug said house."
     )}
-    DISCUSSION = {"name": "departure", "goal": (
+    DISCUSSION = {"name": "discussion", "goal": (
         "Town must share and scrutinize alibis to identify and vote out the SPY."
         f"\nThe SPY must blend in and avoid suspicion."
     )}
@@ -314,6 +314,7 @@ def discussion_phase():
 #   GAME SEQUENCE
 #---------------------------------------------------------------------------------------------------------------
 
+log("Start game")
 assign_roles()
 current_day += 1
 log_chat("public", "It is Day 1 with no prior information.")
