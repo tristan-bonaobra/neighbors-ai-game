@@ -36,7 +36,7 @@ class Player:
     chat_history: list = field(default_factory=list)
 
 class SpeechResponse(BaseModel):
-    thought_reasoning: str
+    internal_monologue: str
     speech: str
 
 def get_destination_response_model(player):
@@ -44,7 +44,7 @@ def get_destination_response_model(player):
     HouseEnum = Enum("HouseEnum", house_dict)
     DestinationResponse = create_model(
         "DestinationResponse",
-        thought_reasoning=(str, ...),
+        internal_monologue=(str, ...),
         destination=(HouseEnum, ...),
     )
 
@@ -93,7 +93,7 @@ FIXED_PROMPTS = {
 players = [
     Player(
         name="Pepper",
-        persona="You absolutely loathe your neighbors and make it very clear that you are angry.",
+        persona='For your character personality, speak in this tone: "I HATE EVERYONE!"',
         pronouns="she/her",
     ),
     Player(
@@ -103,17 +103,17 @@ players = [
     ),
     Player(
         name="Waffles",
-        persona="You are irrationally afraid and emotional over the possibility of being lynched.",
+        persona='For your character personality, speak in this tone: "PLEASE DONT VOTE ME PLEASE!!!"',
         pronouns="he/him",
     ),
     Player(
         name="Pickles",
-        persona="You are unbothered and unparticipative and would rather skip to the vote.",
+        persona='For your character personality, speak in this tone: "Im bored. Lets just get this over with."',
         pronouns="she/her",
     ),
     Player(
         name="Peel",
-        persona="You really like bananas. You want to be voted out, so that you can go back to eating bananas.",
+        persona='For your character personality, speak in this tone: "Hmm, what did you say? I like bananas. Bananas are all I care about."',
         pronouns="he/him",
     ),
 ]
@@ -218,7 +218,7 @@ def prompt_player_departure(player):
     parsed_response = generate_parsed(player, DestinationResponse)
     destination_homeowner_name = parsed_response.destination.value
 
-    add_history(player, "assistant", parsed_response.thought_reasoning)
+    add_history(player, "assistant", parsed_response.internal_monologue)
     add_history(player, "assistant", f"I visited {destination_homeowner_name}.")
 
     player.last_homeowner_name_visited = destination_homeowner_name
@@ -228,7 +228,7 @@ def prompt_player_speech(player):
 
     parsed_response = generate_parsed(player, SpeechResponse)
 
-    add_history(player, "assistant", parsed_response.thought_reasoning)
+    add_history(player, "assistant", parsed_response.internal_monologue)
     add_history_all_as_player(parsed_response.speech, player)
     
     return parsed_response
