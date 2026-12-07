@@ -7,44 +7,68 @@ from pathlib import Path
 from enum import Enum
 import random
 import ollama
-import json
 
 game_rules = Path("GAME_RULES.md").read_text(encoding="utf-8")
+
+chat_log = []
+current_phase = None
+current_day = 0
 
 #---------------------------------------------------------------------------------------------------------------
 #   STRUCTURES
 #---------------------------------------------------------------------------------------------------------------
 
-OllamaRole = Literal["user", "system", "assistant"]
-
 class Role(Enum):
     NEIGHBOR = {"name": "NEIGHBOR", "is_town": True}
     SPY = {"name": "SPY", "is_town": False}
+
+class Phase(Enum):
+    DEPARTURE = {"name": "departure", "goal": (
+        "Town must choose a remaining player's home to surveil."
+        f"\nThe SPY must choose a remaining player's home to bug or pretend to surveil."
+    )}
+    ACTION = {"name": "action", "goal": (
+        "Town with power roles may choose to use their ability on the house they chose to visit."
+        f"\nThe SPY may choose to bug said house."
+    )}
+    DISCUSSION = {"name": "departure", "goal": (
+        "Town must share and scrutinize alibis to identify and vote out the SPY."
+        f"\nThe SPY must blend in and avoid suspicion."
+    )}
 
 @dataclass
 class Player:
     # Constants
     name: str
-    persona: str
+    description: str
     pronouns: str
+
+    # Memory
+    last_homeowner_name_visited: str = None
+    game_history: list[str] = field(default_factory=list)
 
     # Gamestate
     role: Role = Role.NEIGHBOR
-    last_homeowner_name_visited: str = None
     is_captured: bool = False
     is_bugged: bool = False
     is_action_consumed: bool = False
-    chat_history: list = field(default_factory=list)
+
+class Message(BaseModel):
+    channel: str
+    text: str
 
 class SpeechResponse(BaseModel):
+    writer_reasoning: str
     internal_monologue: str
     speech: str
 
 def get_destination_response_model(player):
     house_dict = {rp.name.upper(): rp.name for rp in get_remaining_players() if rp.name != player.name}
     HouseEnum = Enum("HouseEnum", house_dict)
+
     DestinationResponse = create_model(
         "DestinationResponse",
+        writer_reasoning=(str, ...),
         internal_monologue=(str, ...),
         destination=(HouseEnum, ...),
     )
@@ -52,7 +76,39 @@ def get_destination_response_model(player):
     return DestinationResponse
 
 #---------------------------------------------------------------------------------------------------------------
-#   GENERAL HELPER FUNCTIONS
+#   CHARACTERS
+#---------------------------------------------------------------------------------------------------------------
+
+players = [
+    Player(
+        name="Pepper",
+        description='Pepper loathes her friends and is highly aggressive and angry.',
+        pronouns="she/her",
+    ),
+    Player(
+        name="Nacho",
+        description=None,
+        pronouns="he/him",
+    ),
+    Player(
+        name="Waffles",
+        description='Waffles is irrationally afraid and anxious of being lynched.',
+        pronouns="he/him",
+    ),
+    Player(
+        name="Pickles",
+        description='Pickles is bored and would rather skip discussion to vote right away.',
+        pronouns="she/her",
+    ),
+    Player(
+        name="Peel",
+        description='Peel is confused and distracted at all times.',
+        pronouns="he/him",
+    ),
+]
+
+#---------------------------------------------------------------------------------------------------------------
+#   LOG FUNCTIONS
 #---------------------------------------------------------------------------------------------------------------
 
 def log(text):
@@ -61,16 +117,123 @@ def log(text):
     cleaned_output = " ".join(output.split())
     print(cleaned_output)
 
+def log_chat(channel, text):
+    log(f"<{channel}> {text}")
+    chat_log.append(Message(channel=channel, text=text))
+
+def log_game_history(player, text):
+    player.game_history.append(text)
+
+#---------------------------------------------------------------------------------------------------------------
+#   GENERAL HELPER FUNCTIONS
+#---------------------------------------------------------------------------------------------------------------
+
+def get_internal_channel(player):
+    return f"{player.name.lower()}-internal"
+
 def get_captured_players():
     return [player for player in players if player.is_captured]
 
 def get_remaining_players():
     return [player for player in players if not player.is_captured]
 
-def generate_parsed(player, response_model):
+def oxford_join(items):
+    if len(items) == 1:
+        return items[0]
+    elif len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    else:
+        return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+#---------------------------------------------------------------------------------------------------------------
+#   GAMESTATE TEXT FUNCTIONS
+#---------------------------------------------------------------------------------------------------------------
+
+def list_players():
+    captured_players = get_captured_players()
+    remaining_players = get_remaining_players()
+
+    captured_names = ", ".join(f"{player.name} ({player.pronouns})" for player in captured_players) if captured_players else "None"
+    remaining_names = ", ".join(f"{player.name} ({player.pronouns})" for player in remaining_players)
+
+    list_plaintext = (f"Captured: {captured_names}\nRemaining: {remaining_names}")
+    return list_plaintext
+
+def get_new_surveillance_log(player):
+    player_last_visited = player.last_homeowner_name_visited
+    visitors_by_house = defaultdict(list)
+
+    for visitor in get_remaining_players():
+        if visitor.last_homeowner_name_visited:
+            visitors_by_house[visitor.last_homeowner_name_visited].append(visitor)
+            
+    spotted_players = [v for v in visitors_by_house[player_last_visited] if v != player]
+
+    if len(spotted_players) > 0:
+        spotted_players_names = [sp.name for sp in spotted_players]
+        spotted_players_plaintext = oxford_join(spotted_players_names)
+        new_log = f"Day {current_day}: Surveilled {player_last_visited}'s house and spotted {spotted_players_plaintext} nearby"
+    else:
+        new_log = f"Day {current_day}: Surveilled {player_last_visited}'s house and spotted no one nearby"
+
+    return new_log
+
+#---------------------------------------------------------------------------------------------------------------
+#   PROMPT AND GENERATION FUNCTIONS
+#---------------------------------------------------------------------------------------------------------------
+
+def get_character_reminder(player):
+    return (
+        f"\n\nYou are writing dialog for a player named {player.name}, who's playing a game of Neighbors with her friends."
+        f"\n{player.description}"
+        f"\n{player.name} is a {player.role.value['name']}"
+        f"{" (NOT SPY)" if player.role.value["is_town"] else ""}."
+    )
+
+def get_game_reminder(player):
+    return (
+        f"It is currently the {current_phase.value["name"]} phase of Day {current_day}."
+        f"\n{current_phase.value["goal"]}"
+        f"\n\n{list_players()}"
+        f"{f"\n\n{player.name}'s history:\n" if len(player.game_history) > 0 else ""}"
+        f"{"\n".join(player.game_history)}"
+    )
+
+def get_system_prompt(player):
+    return (
+        f"{game_rules}"
+        f"{get_character_reminder(player)}"
+        f"\n\n{get_game_reminder(player)}"
+    )
+
+def get_known_chat(player):
+    player_channels = [
+        "public",
+        get_internal_channel(player)
+    ]
+    known_chat = "\n\n".join(
+        message.text
+        for message in chat_log
+        if message.channel in player_channels
+    )
+    return known_chat
+
+def get_user_prompt(player, instructions):
+    return (
+        f"{get_known_chat(player)}"
+        f"\n\n{instructions}"
+    )
+
+def stitch_prompt(player, instructions):
+    return [
+        {"role": "system", "content": get_system_prompt(player)},
+        {"role": "user", "content": get_user_prompt(player, instructions)},
+    ]
+
+def generate_parsed(player, instructions, response_model):
     response = ollama.chat(
         model="llama3.1:8b",
-        messages=player.chat_history,
+        messages=stitch_prompt(player, instructions),
         format=response_model.model_json_schema(),
         options={"num_ctx": 4096}
     )
@@ -78,216 +241,82 @@ def generate_parsed(player, response_model):
     return parsed_response
 
 #---------------------------------------------------------------------------------------------------------------
-#   FIXED CHARACTER PROMPTS
-#---------------------------------------------------------------------------------------------------------------
-
-FIXED_PROMPTS = {
-    "GOAL_DISCUSSION_TOWN": "Share your whereabouts and findings, scrutinize others, and vote out the top SPY suspect.",
-    "GOAL_DISCUSSION_SPY": "Blend in, avoid suspicion, and eliminate everyone without getting caught.",
-
-    "GOAL_DEPARTURE_TOWN": "Choose a remaining player's house to investigate.",
-    "GOAL_DEPARTURE_SPY": "Choose a remaining player's house to bug or pretend to investigate.",
-
-    "NO_HOUSE_VISITED": "You did not visit a house today.",
-}
-
-players = [
-    Player(
-        name="Pepper",
-        persona='For your character personality, speak in this tone: "I HATE EVERYONE!"',
-        pronouns="she/her",
-    ),
-    Player(
-        name="Nacho",
-        persona=None, # Default personality
-        pronouns="he/him",
-    ),
-    Player(
-        name="Waffles",
-        persona='For your character personality, speak in this tone: "PLEASE DONT VOTE ME PLEASE!!!"',
-        pronouns="he/him",
-    ),
-    Player(
-        name="Pickles",
-        persona='For your character personality, speak in this tone: "Im bored. Lets just get this over with."',
-        pronouns="she/her",
-    ),
-    Player(
-        name="Peel",
-        persona='For your character personality, speak in this tone: "Hmm, what did you say? I like bananas. Bananas are all I care about."',
-        pronouns="he/him",
-    ),
-]
-
-#---------------------------------------------------------------------------------------------------------------
-#   CHAT HISTORY FUNCTIONS
-#---------------------------------------------------------------------------------------------------------------
-
-def add_history(player, role, text, skip_log=False):
-    if role not in get_args(OllamaRole):
-        raise ValueError(f"Invalid role: {role}")
-
-    if not skip_log:
-        log(f"Add history ({player.name}): <{role}> {text}")
-
-    if isinstance(text, str):
-        player.chat_history.append({"role": role, "content": text})
-    elif isinstance(text, list):
-        player.chat_history.append({"role": role, "content": "\n".join(text)})
-    else:
-        raise TypeError(f"Invalid type for **text**: {type(text)}")
-
-def add_history_all(text, role):
-    log(f"[Broadcast]: <{role}> {text}")
-    for player in players:
-        add_history(player, role, text, True)
-
-def add_history_all_as_player(text, player):
-    log(f"[Broadcast]: <{player.name}> {text}")
-    for listener in players:
-        if listener == player:
-            add_history(listener, "assistant", text, True)
-        else:
-            add_history(listener, "user", f"{player.name} said: {text}", True)
-
-#---------------------------------------------------------------------------------------------------------------
-#   REMINDER HELPER FUNCTIONS
-#---------------------------------------------------------------------------------------------------------------
-
-def get_discussion_goal(player):
-    if player.role.value["is_town"]:
-        return FIXED_PROMPTS["GOAL_DISCUSSION_TOWN"]
-    else:
-        return FIXED_PROMPTS["GOAL_DISCUSSION_SPY"]
-
-def get_departure_goal(player):
-    if player.role.value["is_town"]:
-        return FIXED_PROMPTS["GOAL_DEPARTURE_TOWN"]
-    else:
-        return FIXED_PROMPTS["GOAL_DEPARTURE_SPY"]
-
-#---------------------------------------------------------------------------------------------------------------
-#   REMINDER FUNCTIONS
-#---------------------------------------------------------------------------------------------------------------
-
-def get_identity_reminder(player):
-    reminder_lines = [
-        f"You are playing a game of Neighbors as {player.name}.",
-        player.persona,
-        f"You are a {player.role.value['name']}" + (" (NOT SPY)" if player.role.value["is_town"] else "") + ".",
-    ]
-    reminder = " ".join(line for line in reminder_lines if line)
-    return reminder
-
-def get_gamestate_reminder():
-    captured_players = get_captured_players()
-    remaining_players = get_remaining_players()
-
-    captured_names = ", ".join(f"{player.name} ({player.pronouns})" for player in captured_players) if captured_players else "None"
-    remaining_names = ", ".join(f"{player.name} ({player.pronouns})" for player in remaining_players)
-
-    reminder = (f"Captured: {captured_names}\nRemaining: {remaining_names}")
-    return reminder
-
-def get_spotting_reminder(player):
-    player_last_visited = player.last_homeowner_name_visited
-    if not player_last_visited:
-        return FIXED_PROMPTS["NO_HOUSE_VISITED"]
-    
-    visitors_by_house = defaultdict(list)
-    for visitor in get_remaining_players():
-        if visitor.last_homeowner_name_visited:
-            visitors_by_house[visitor.last_homeowner_name_visited].append(visitor)
-            
-    nearby_players = visitors_by_house[player_last_visited]
-    if len(nearby_players) > 1:
-        other_visitor_names = [v.name for v in nearby_players if v.name != player.name]
-        spotted_str = " + ".join(other_visitor_names)
-        return f"On the way to the station from {player_last_visited}'s house, you spotted {spotted_str} nearby."
-    else:
-        return f"You spotted no one near {player_last_visited}'s house and went to the station."
-
-#---------------------------------------------------------------------------------------------------------------
 #   PROMPT FUNCTIONS
 #---------------------------------------------------------------------------------------------------------------
 
 def prompt_player_departure(player):
-    log(f"Prompt {player.name} for destination")
+    log(f"Prompt for {player.name}'s destination")
 
     DestinationResponse = get_destination_response_model(player)
+    internal_channel = get_internal_channel(player)
 
-    parsed_response = generate_parsed(player, DestinationResponse)
-    destination_homeowner_name = parsed_response.destination.value
+    parsed_response = generate_parsed(
+        player,
+        f"As writer, write {player.name} choosing where to go next.",
+        DestinationResponse
+    )
+    chosen_homeowner_name = parsed_response.destination.value
 
-    add_history(player, "assistant", parsed_response.internal_monologue)
-    add_history(player, "assistant", f"I visited {destination_homeowner_name}.")
+    log_chat("writer", f"{parsed_response.writer_reasoning}")
+    log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
+    log_chat(internal_channel, f"{player.name} chose to surveil {chosen_homeowner_name}'s house.")
 
-    player.last_homeowner_name_visited = destination_homeowner_name
+    player.last_homeowner_name_visited = chosen_homeowner_name
 
 def prompt_player_speech(player):
-    log(f"Prompt {player.name} for speech")
+    log(f"Prompt for {player.name}'s speech")
 
-    parsed_response = generate_parsed(player, SpeechResponse)
+    internal_channel = get_internal_channel(player)
+    parsed_response = generate_parsed(
+        player,
+        f"As writer, write {player.name}'s next words.",
+        SpeechResponse
+    )
 
-    add_history(player, "assistant", parsed_response.internal_monologue)
-    add_history_all_as_player(parsed_response.speech, player)
+    log_chat("writer", f"{parsed_response.writer_reasoning}")
+    log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
+    log_chat("public", f"{player.name} said: {parsed_response.speech}")
     
     return parsed_response
-
-#---------------------------------------------------------------------------------------------------------------
-#   GAME FUNCTIONS
-#---------------------------------------------------------------------------------------------------------------
-
-def announce_rules():
-    log("Announce game rules")
-    announcement = f"Here are the rules of Neighbors:\n\n{game_rules}"
-    add_history_all(announcement, "system")
-
-def assign_roles():
-    spy = random.choice(players)
-    spy.role = Role.SPY
 
 #---------------------------------------------------------------------------------------------------------------
 #   GAME PHASES
 #---------------------------------------------------------------------------------------------------------------
 
-def init_phase():
-    log("Start init phase")
-    assign_roles()
-    announce_rules()
+def assign_roles():
+    spy = random.choice(players)
+    spy.role = Role.SPY
 
 def departure_phase():
     log("Start departure phase")
 
-    for player in get_remaining_players():
-        add_history(player, "system", [
-            get_identity_reminder(player),
-            get_gamestate_reminder(),
-            get_departure_goal(player),
-        ])
+    global current_phase
+    current_phase = Phase.DEPARTURE
 
+    for player in get_remaining_players():
         prompt_player_departure(player)
+
+    for player in get_remaining_players():
+        log_game_history(player, get_new_surveillance_log(player))
 
 def discussion_phase():
     log("Start discussion phase")
-    add_history_all("All neighbors were gathered at the station to discuss.", "system")
+
+    global current_phase
+    current_phase = Phase.DISCUSSION
+
+    log_chat("public", "The day passes, and all the neighbors were gathered at the station to discuss.")
 
     for player in get_remaining_players():
-        add_history(player, "system", [
-            get_identity_reminder(player),
-            get_gamestate_reminder(),
-            get_spotting_reminder(player),
-            get_discussion_goal(player),
-        ])
-
         prompt_player_speech(player)
 
 #---------------------------------------------------------------------------------------------------------------
 #   GAME SEQUENCE
 #---------------------------------------------------------------------------------------------------------------
 
-init_phase()
-add_history_all("It is Day 1 with no prior information.", "system")
+assign_roles()
+current_day += 1
+log_chat("public", "It is Day 1 with no prior information.")
 departure_phase()
 discussion_phase()
 
@@ -295,15 +324,14 @@ discussion_phase()
 #   DEBUG
 #---------------------------------------------------------------------------------------------------------------
 
-def custom_serializer(obj):
-    if isinstance(obj, Enum):
-        return obj.name
-    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+def debug():
+    player = players[0]
+    debug_message = (
+        f"\n\n--------------- SYSTEM PROMPT ---------------"
+        f"\n\n{get_system_prompt(player)}"
+        f"\n\n--------------- USER PROMPT ---------------"
+        f"\n\n{get_user_prompt(player, f"Write {player.name} choosing where to go next.")}"
+    )
+    print(debug_message.replace("\\n", "\n"))
 
-json_output = json.dumps(
-    [asdict(p) for p in players], 
-    default=custom_serializer, 
-    indent=4
-)
-
-print(json_output)
+debug()
