@@ -7,6 +7,7 @@ from pathlib import Path
 from enum import Enum
 import random
 import ollama
+import json
 
 game_rules = Path("GAME_RULES.md").read_text(encoding="utf-8")
 
@@ -137,7 +138,7 @@ def add_history(player, role, text, skip_log=False):
         raise TypeError(f"Invalid type for **text**: {type(text)}")
 
 def add_history_all(text, role):
-    log(f"[Broadcast]: <game> {text}")
+    log(f"[Broadcast]: <{role}> {text}")
     for player in players:
         add_history(player, role, text, True)
 
@@ -289,3 +290,5 @@ init_phase()
 add_history_all("It is Day 1 with no prior information.", "system")
 departure_phase()
 discussion_phase()
+
+json_output = json.dumps(players, default=lambda o: o.__dict__, indent=4)
