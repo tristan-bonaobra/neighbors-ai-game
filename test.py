@@ -1,5 +1,5 @@
+from dataclasses import dataclass, field, asdict
 from pydantic import BaseModel, create_model
-from dataclasses import dataclass, field
 from typing import Literal, get_args
 from collections import defaultdict
 from datetime import datetime
@@ -291,4 +291,19 @@ add_history_all("It is Day 1 with no prior information.", "system")
 departure_phase()
 discussion_phase()
 
-json_output = json.dumps(players, default=lambda o: o.__dict__, indent=4)
+#---------------------------------------------------------------------------------------------------------------
+#   DEBUG
+#---------------------------------------------------------------------------------------------------------------
+
+def custom_serializer(obj):
+    if isinstance(obj, Enum):
+        return obj.name
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+json_output = json.dumps(
+    [asdict(p) for p in players], 
+    default=custom_serializer, 
+    indent=4
+)
+
+print(json_output)
