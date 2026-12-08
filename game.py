@@ -412,7 +412,7 @@ def prompt_player_discussion(player):
     )
 
     # log_chat("writer", parsed_response.writer_reasoning)
-    log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
+    # log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat("public", f"{player.name} said: {parsed_response.speech}")
     
     return parsed_response
