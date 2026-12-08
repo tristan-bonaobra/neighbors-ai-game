@@ -20,6 +20,7 @@ class RoleData(BaseModel):
     name: str
     is_town: bool
     has_action: bool
+    action_description: str | None = None
 
 class Role(Enum):
     NEIGHBOR = RoleData(
@@ -31,6 +32,7 @@ class Role(Enum):
         name="SPY",
         is_town=False,
         has_action=True,
+        action_description="The action plants a bug at the player's location.",
     )
 
 #---------------------------------------------------------------------------------------------------------------
@@ -75,7 +77,7 @@ class PlayerData(BaseModel):
     pronouns: str
 
     # Memory
-    last_homeowner_name_visited: str | None = None
+    last_visited: str | None = None
     game_history: list[str] = []
 
     # Gamestate
@@ -131,7 +133,7 @@ def log_chat(channel, text):
     chat_log.append(ChatlogData(channel=channel, text=text))
 
 def log_game_history(player, text):
-    player.game_history.append(text)
+    player.game_history.append(f"Day {current_day}: {text}")
 
 def get_internal_channel(player):
     return f"{player.name.lower()}-internal"
@@ -177,21 +179,22 @@ def oxford_join(items):
         return f"{', '.join(items[:-1])}, and {items[-1]}"
 
 def get_new_surveillance_log(player):
-    player_last_visited = player.last_homeowner_name_visited
-    visitors_by_house = defaultdict(list)
+    visitors_by_homeowner_name = defaultdict(list)
+    last_visited = player.last_visited
 
     for visitor in get_remaining_players():
-        if visitor.last_homeowner_name_visited:
-            visitors_by_house[visitor.last_homeowner_name_visited].append(visitor)
-            
-    spotted_players = [v for v in visitors_by_house[player_last_visited] if v != player]
+        if visitor.last_visited:
+            visitors_by_homeowner_name[visitor.last_visited.name].append(visitor)
+
+    spotted_players = visitors_by_homeowner_name[last_visited.name]
+    spotted_players = [sp for sp in spotted_players if sp != player]
 
     if len(spotted_players) > 0:
         spotted_players_names = [sp.name for sp in spotted_players]
         spotted_players_plaintext = oxford_join(spotted_players_names)
-        new_log = f"Day {current_day}: Surveilled {player_last_visited}'s house and spotted {spotted_players_plaintext} nearby"
+        new_log = f"Surveilled {last_visited.name}'s house and spotted {spotted_players_plaintext} nearby"
     else:
-        new_log = f"Day {current_day}: Surveilled {player_last_visited}'s house and spotted no one nearby"
+        new_log = f"Surveilled {last_visited.name}'s house and spotted no one nearby"
 
     return new_log
 
@@ -275,11 +278,11 @@ def prompt_player_departure(player):
     )
     chosen_homeowner_name = parsed_response.destination
 
-    log_chat("writer", f"{parsed_response.writer_reasoning}")
+    log_chat("writer", parsed_response.writer_reasoning)
     log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat(internal_channel, f"{player.name} chose to surveil {chosen_homeowner_name}'s house.")
 
-    player.last_homeowner_name_visited = chosen_homeowner_name
+    player.last_visited = chosen_homeowner_name
 
 def departure_phase():
     log("Start departure phase")
@@ -298,11 +301,31 @@ def departure_phase():
 #---------------------------------------------------------------------------------------------------------------
 
 class ActionResponse(BaseModel):
+    writer_reasoning: str
     use_action: bool
 
 def prompt_player_action(player):
     log(f"Prompt for {player.name}'s action")
+
+    # Choose action
+    instructions = (
+        f"As writer, decide whether {player.name} should use their action. Consider their goal as {player.role.name}."
+        f"\n{player.role.value.action_description}"
+    )
+    parsed_response = generate_parsed(player, instructions, ActionResponse)
+    log_chat("writer", parsed_response.writer_reasoning)
+
+    # Execute action
     internal_channel = get_internal_channel(player)
+
+    if player.role == Role.SPY:
+        target = player.last_visited
+        target.is_bugged = True
+        if parsed_response.use_action:
+            log_chat(internal_channel, f"{player.name} bugged {target.name}'s house.")
+            log_game_history(player, f"Bugged {target.name}'s house.")
+        else:
+            log_chat(internal_channel, f"{player.name} chose not to bug {target.name}'s house.")
 
 def action_phase():
     log("Start action phase")
@@ -333,7 +356,7 @@ def prompt_player_discussion(player):
         SpeechResponse
     )
 
-    log_chat("writer", f"{parsed_response.writer_reasoning}")
+    log_chat("writer", parsed_response.writer_reasoning)
     log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat("public", f"{player.name} said: {parsed_response.speech}")
     
@@ -357,6 +380,7 @@ def discussion_phase():
 def assign_roles():
     spy = random.choice(players)
     spy.role = Role.SPY
+    log(f"{spy.name} is SPY.")
 
 #---------------------------------------------------------------------------------------------------------------
 #   GAME SEQUENCE
