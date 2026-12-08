@@ -289,7 +289,7 @@ def prompt_player_departure(player):
     chosen_homeowner_name = parsed_response.destination
 
     log_chat("writer", parsed_response.writer_reasoning)
-    log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
+    # log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat(internal_channel, f"{player.name} chose to surveil {chosen_homeowner_name}'s house.")
 
     player.last_visited_name = chosen_homeowner_name
