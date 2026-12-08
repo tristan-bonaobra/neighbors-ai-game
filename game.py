@@ -9,6 +9,7 @@ import ollama
 MIN_URGENCY = 1
 MAX_URGENCY = 10
 MAX_DISCUSSION_TURNS = 2
+URGENCY_REQUIREMENT = 7
 
 game_rules = Path("GAME_RULES.md").read_text(encoding="utf-8")
 
@@ -384,7 +385,8 @@ def get_next_speaker():
         if player.name == last_speaker_name:
             continue
         urgency = prompt_player_urgency(player)
-        urgency_index[player.name] = urgency
+        if urgency >= URGENCY_REQUIREMENT:
+            urgency_index[player.name] = urgency
 
     if not urgency_index:
         log("No next speaker")
