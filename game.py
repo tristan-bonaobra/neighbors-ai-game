@@ -9,7 +9,7 @@ import ollama
 MIN_URGENCY = 1
 MAX_URGENCY = 10
 MAX_DISCUSSION_TURNS = 2
-URGENCY_REQUIREMENT = 7
+URGENCY_REQUIREMENT = 3
 
 game_rules = Path("GAME_RULES.md").read_text(encoding="utf-8")
 
