@@ -4,13 +4,17 @@ Every morning, the Spy plants a bug in one house to be raided at any time. The r
 
 ## How to Play
 
-1. By morning, choose a neighbor's home to watch. You may not choose yourself.
-2. By noon, quietly spot others that have also chosen that house, then carry out your role. If you're the Spy, you may plant the bug.
-3. By sundown, gather at the station to report and vote on a suspect. If majority is won, the suspect is arrested.
-4. By night, the Spy may choose one bugged house to be raided. The homeowner is reported missing first thing in the morning.
+1. Choose a neighbor's home to surveil. You may not choose yourself.
+2. Quietly spot others that have also chosen that house, then carry out your role. If you're the Spy, you may plant the bug.
+3. Gather at the station to report and vote on a suspect. If majority is won, the suspect is arrested.
+4. At night, the Spy may choose one bugged house to be raided. The homeowner is reported missing first thing next morning.
 
-## Tips & Tricks
+## Example Game
 
-For Town:
-1. Silence helps the Spy. Force every neighbor to account for their whereabouts and call out anyone whose story doesn't line up.
-2. Abstaining on Day 1 is a safe play to gather information before risking a mislynch.
+John said: I surveilled Annie's house.
+
+Dave said: That's not true, John. I surveilled Peter's house and saw you nearby. You're lying. What are you hiding?
+
+John said: I'm not hiding anything, Dave. You're the one lying. You are the SPY!
+
+Annie said: I'm not sure who to believe, so I'm abstaining.
