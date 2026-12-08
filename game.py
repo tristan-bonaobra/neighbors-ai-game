@@ -392,7 +392,7 @@ def get_next_speaker():
         log("No next speaker")
         return None
 
-    log("Player urgencies: " + " | ".join(f"{name} ({urgency})" for name, urgency in urgency_index.items()))
+    # log("Player urgencies: " + " | ".join(f"{name} ({urgency})" for name, urgency in urgency_index.items()))
 
     next_speaker_name = max(urgency_index, key=urgency_index.get)
     next_speaker = get_player_by_name(next_speaker_name)
