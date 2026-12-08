@@ -18,3 +18,7 @@ Dave said: That's not true, John. I surveilled Peter's house and saw you nearby.
 John said: I'm not hiding anything, Dave. You're the one lying. You are the SPY!
 
 Annie said: I'm not sure who to believe, so I'm abstaining.
+
+## Rules
+
+Do not roleplay. Stick to pure game mechanics and win by meta.

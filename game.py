@@ -1,4 +1,4 @@
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, create_model, Field
 from collections import defaultdict
 from enum import Enum, StrEnum
 from datetime import datetime
@@ -6,11 +6,16 @@ from pathlib import Path
 import random
 import ollama
 
+MIN_URGENCY = 1
+MAX_URGENCY = 10
+MAX_DISCUSSION_TURNS = 2
+
 game_rules = Path("GAME_RULES.md").read_text(encoding="utf-8")
 
 chat_log = []
 current_phase = None
 current_day = 0
+last_speaker_name = None
 
 #---------------------------------------------------------------------------------------------------------------
 #   ROLES
@@ -77,7 +82,7 @@ class PlayerData(BaseModel):
     pronouns: str
 
     # Memory
-    last_visited: str | None = None
+    last_visited_name: str | None = None
     game_history: list[str] = []
 
     # Gamestate
@@ -85,6 +90,7 @@ class PlayerData(BaseModel):
     is_captured: bool = False
     is_bugged: bool = False
     is_action_consumed: bool = False
+    discussion_turns_taken: int = 0
 
 players = [
     PlayerData(
@@ -113,6 +119,9 @@ players = [
         pronouns="he/him",
     ),
 ]
+
+def get_player_by_name(name):
+    return next(p for p in players if p.name.lower() == name.lower())
 
 #---------------------------------------------------------------------------------------------------------------
 #   LOG
@@ -180,21 +189,21 @@ def oxford_join(items):
 
 def get_new_surveillance_log(player):
     visitors_by_homeowner_name = defaultdict(list)
-    last_visited = player.last_visited
+    lv_name = player.last_visited_name
 
     for visitor in get_remaining_players():
-        if visitor.last_visited:
-            visitors_by_homeowner_name[visitor.last_visited.name].append(visitor)
+        if visitor.last_visited_name:
+            visitors_by_homeowner_name[visitor.last_visited_name].append(visitor)
 
-    spotted_players = visitors_by_homeowner_name[last_visited.name]
+    spotted_players = visitors_by_homeowner_name[lv_name]
     spotted_players = [sp for sp in spotted_players if sp != player]
 
     if len(spotted_players) > 0:
         spotted_players_names = [sp.name for sp in spotted_players]
         spotted_players_plaintext = oxford_join(spotted_players_names)
-        new_log = f"Surveilled {last_visited.name}'s house and spotted {spotted_players_plaintext} nearby"
+        new_log = f"Surveilled {lv_name}'s house and spotted {spotted_players_plaintext} nearby"
     else:
-        new_log = f"Surveilled {last_visited.name}'s house and spotted no one nearby"
+        new_log = f"Surveilled {lv_name}'s house and spotted no one nearby"
 
     return new_log
 
@@ -228,7 +237,8 @@ def get_system_prompt(player):
 
 def get_user_prompt(player, instructions):
     return (
-        f"{get_known_chat(player)}"
+        f"The story is as follows:"
+        f"\n\n{get_known_chat(player)}"
         f"\n\n{instructions}"
     )
 
@@ -282,7 +292,7 @@ def prompt_player_departure(player):
     log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat(internal_channel, f"{player.name} chose to surveil {chosen_homeowner_name}'s house.")
 
-    player.last_visited = chosen_homeowner_name
+    player.last_visited_name = chosen_homeowner_name
 
 def departure_phase():
     log("Start departure phase")
@@ -319,9 +329,11 @@ def prompt_player_action(player):
     internal_channel = get_internal_channel(player)
 
     if player.role == Role.SPY:
-        target = player.last_visited
-        target.is_bugged = True
+        lv_name = player.last_visited_name
+        target = get_player_by_name(lv_name)
+
         if parsed_response.use_action:
+            target.is_bugged = True
             log_chat(internal_channel, f"{player.name} bugged {target.name}'s house.")
             log_game_history(player, f"Bugged {target.name}'s house.")
         else:
@@ -340,6 +352,42 @@ def action_phase():
 #---------------------------------------------------------------------------------------------------------------
 #   DISCUSSION PHASE
 #---------------------------------------------------------------------------------------------------------------
+
+class UrgencyResponse(BaseModel):
+    # reasoning: str
+    urgency: float = Field(ge=MIN_URGENCY, le=MAX_URGENCY)
+
+def prompt_player_urgency(player):
+    instructions = (
+        f"On a scale of {MIN_URGENCY} to {MAX_URGENCY}, how urgently should {player.name} speak next?"
+        f"\nConsider {player.name}'s motives and knowledge and explain."
+    )
+    parsed_response = generate_parsed(player, instructions, UrgencyResponse)
+    urgency = parsed_response.urgency
+
+    return urgency
+
+def get_next_speaker():
+    log("Prompt for next speaker")
+
+    urgency_index = defaultdict(int)
+    for player in players:
+        if player.discussion_turns_taken >= MAX_DISCUSSION_TURNS:
+            continue
+        if player.name == last_speaker_name:
+            continue
+        urgency = prompt_player_urgency(player)
+        urgency_index[player.name] = urgency
+
+    if not urgency_index:
+        log("No next speaker")
+        return None
+
+    log("Player urgencies: " + " | ".join(f"{name} ({urgency})" for name, urgency in urgency_index.items()))
+
+    next_speaker_name = max(urgency_index, key=urgency_index.get)
+    next_speaker = get_player_by_name(next_speaker_name)
+    return next_speaker
 
 class SpeechResponse(BaseModel):
     writer_reasoning: str
@@ -362,16 +410,29 @@ def prompt_player_discussion(player):
     
     return parsed_response
 
+def reset_discussion_turns_taken():
+    for player in players:
+        player.discussion_turns_taken = 0
+
 def discussion_phase():
     log("Start discussion phase")
 
     global current_phase
+    global last_speaker_name
+
     current_phase = Phase.DISCUSSION
+    reset_discussion_turns_taken()
 
-    log_chat("public", "The day passes, and all the neighbors were gathered at the station to discuss.")
+    log_chat("public", "The day passes, and all the neighbors are gathered at the station to discuss.")
 
-    for player in get_remaining_players():
-        prompt_player_discussion(player)
+    while True:
+        next_speaker = get_next_speaker()
+        if next_speaker:
+            prompt_player_discussion(next_speaker)
+            next_speaker.discussion_turns_taken += 1
+            last_speaker_name = next_speaker.name
+        else:
+            break
 
 #---------------------------------------------------------------------------------------------------------------
 #   OTHER GAME FUNCTIONS
@@ -386,10 +447,14 @@ def assign_roles():
 #   GAME SEQUENCE
 #---------------------------------------------------------------------------------------------------------------
 
+# Le debug xd
+log("Trimming player list")
+players = players[:3]
+
 log("Start game")
 assign_roles()
 current_day += 1
-log_chat("public", "It is Day 1 with no prior information.")
+log_chat("public", f"Day {current_day} begins.")
 departure_phase()
 action_phase()
 discussion_phase()
@@ -403,8 +468,8 @@ def debug():
     debug_message = (
         f"\n\n--------------- SYSTEM PROMPT ---------------"
         f"\n\n{get_system_prompt(player)}"
-        f"\n\n--------------- USER PROMPT ---------------"
-        f"\n\n{get_user_prompt(player, f"Write {player.name} choosing where to go next.")}"
+        f"\n\n---------------- USER PROMPT ----------------"
+        f"\n\n{get_user_prompt(player, "[instructions go here]")}"
     )
     print(debug_message.replace("\\n", "\n"))
 
