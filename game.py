@@ -456,10 +456,6 @@ def assign_roles():
 #   GAME SEQUENCE
 #---------------------------------------------------------------------------------------------------------------
 
-# Le debug xd
-log("Trimming player list")
-players = players[:3]
-
 log("Start game")
 assign_roles()
 current_day += 1
