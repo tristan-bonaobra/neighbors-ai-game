@@ -288,7 +288,7 @@ def prompt_player_departure(player):
     )
     chosen_homeowner_name = parsed_response.destination
 
-    log_chat("writer", parsed_response.writer_reasoning)
+    # log_chat("writer", parsed_response.writer_reasoning)
     # log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat(internal_channel, f"{player.name} chose to surveil {chosen_homeowner_name}'s house.")
 
@@ -323,7 +323,7 @@ def prompt_player_action(player):
         f"\n{player.role.value.action_description}"
     )
     parsed_response = generate_parsed(player, instructions, ActionResponse)
-    log_chat("writer", parsed_response.writer_reasoning)
+    # log_chat("writer", parsed_response.writer_reasoning)
 
     # Execute action
     internal_channel = get_internal_channel(player)
@@ -404,7 +404,7 @@ def prompt_player_discussion(player):
         SpeechResponse
     )
 
-    log_chat("writer", parsed_response.writer_reasoning)
+    # log_chat("writer", parsed_response.writer_reasoning)
     log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
     log_chat("public", f"{player.name} said: {parsed_response.speech}")
     
