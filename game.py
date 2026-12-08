@@ -1,5 +1,4 @@
 from pydantic import BaseModel, create_model
-from dataclasses import dataclass, field
 from collections import defaultdict
 from enum import Enum, StrEnum
 from datetime import datetime
@@ -17,8 +16,7 @@ current_day = 0
 #   ROLES
 #---------------------------------------------------------------------------------------------------------------
 
-@dataclass
-class RoleData:
+class RoleData(BaseModel):
     name: str
     is_town: bool
     has_action: bool
@@ -39,8 +37,7 @@ class Role(Enum):
 #   PHASES
 #---------------------------------------------------------------------------------------------------------------
 
-@dataclass
-class PhaseData:
+class PhaseData(BaseModel):
     name: str
     goal: str
 
@@ -71,16 +68,15 @@ class Phase(Enum):
 #   PLAYERS
 #---------------------------------------------------------------------------------------------------------------
 
-@dataclass
-class PlayerData:
+class PlayerData(BaseModel):
     # Constants
     name: str
-    description: str
+    description: str | None = None
     pronouns: str
 
     # Memory
-    last_homeowner_name_visited: str = None
-    game_history: list[str] = field(default_factory=list)
+    last_homeowner_name_visited: str | None = None
+    game_history: list[str] = []
 
     # Gamestate
     role: Role = Role.NEIGHBOR
@@ -289,8 +285,8 @@ def prompt_player_departure(player):
 #   ACTION PHASE
 #---------------------------------------------------------------------------------------------------------------
 
-def ActionResponse(BaseModel):
-
+class ActionResponse(BaseModel):
+    use_action: bool
 
 def prompt_player_action(player):
     log(f"Prompt for {player.name}'s action")
