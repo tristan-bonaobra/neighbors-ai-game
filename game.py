@@ -352,7 +352,7 @@ def prompt_player_discussion(player):
     internal_channel = get_internal_channel(player)
     parsed_response = generate_parsed(
         player,
-        f"As writer, write {player.name}'s next words.",
+        f"As writer, write {player.name}'s thought process and next words.",
         SpeechResponse
     )
 
