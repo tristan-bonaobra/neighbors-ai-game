@@ -380,7 +380,7 @@ def discussion_phase():
 def assign_roles():
     spy = random.choice(players)
     spy.role = Role.SPY
-    log(f"{spy.name} is SPY.")
+    log(f"{spy.name} is SPY")
 
 #---------------------------------------------------------------------------------------------------------------
 #   GAME SEQUENCE
