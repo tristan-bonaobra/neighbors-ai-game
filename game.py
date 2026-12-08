@@ -281,6 +281,18 @@ def prompt_player_departure(player):
 
     player.last_homeowner_name_visited = chosen_homeowner_name
 
+def departure_phase():
+    log("Start departure phase")
+
+    global current_phase
+    current_phase = Phase.DEPARTURE
+
+    for player in get_remaining_players():
+        prompt_player_departure(player)
+
+    for player in get_remaining_players():
+        log_game_history(player, get_new_surveillance_log(player))
+
 #---------------------------------------------------------------------------------------------------------------
 #   ACTION PHASE
 #---------------------------------------------------------------------------------------------------------------
@@ -291,6 +303,16 @@ class ActionResponse(BaseModel):
 def prompt_player_action(player):
     log(f"Prompt for {player.name}'s action")
     internal_channel = get_internal_channel(player)
+
+def action_phase():
+    log("Start action phase")
+
+    global current_phase
+    current_phase = Phase.ACTION
+
+    for player in get_remaining_players():
+        if player.role.value.has_action:
+            prompt_player_action(player)
 
 #---------------------------------------------------------------------------------------------------------------
 #   DISCUSSION PHASE
@@ -317,36 +339,6 @@ def prompt_player_discussion(player):
     
     return parsed_response
 
-#---------------------------------------------------------------------------------------------------------------
-#   GAME PHASES
-#---------------------------------------------------------------------------------------------------------------
-
-def assign_roles():
-    spy = random.choice(players)
-    spy.role = Role.SPY
-
-def departure_phase():
-    log("Start departure phase")
-
-    global current_phase
-    current_phase = Phase.DEPARTURE
-
-    for player in get_remaining_players():
-        prompt_player_departure(player)
-
-    for player in get_remaining_players():
-        log_game_history(player, get_new_surveillance_log(player))
-
-def action_phase():
-    log("Start action phase")
-
-    global current_phase
-    current_phase = Phase.ACTION
-
-    for player in get_remaining_players():
-        if player.role.value.has_action:
-            prompt_player_action(player)
-
 def discussion_phase():
     log("Start discussion phase")
 
@@ -357,6 +349,14 @@ def discussion_phase():
 
     for player in get_remaining_players():
         prompt_player_discussion(player)
+
+#---------------------------------------------------------------------------------------------------------------
+#   OTHER GAME FUNCTIONS
+#---------------------------------------------------------------------------------------------------------------
+
+def assign_roles():
+    spy = random.choice(players)
+    spy.role = Role.SPY
 
 #---------------------------------------------------------------------------------------------------------------
 #   GAME SEQUENCE
