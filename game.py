@@ -1,4 +1,4 @@
-from pydantic import BaseModel, create_model, Field
+from pydantic import BaseModel, create_model, Field, field_validator
 from collections import defaultdict
 from enum import Enum, StrEnum
 from datetime import datetime
@@ -356,6 +356,13 @@ def action_phase():
 class UrgencyResponse(BaseModel):
     # reasoning: str
     urgency: float = Field(ge=MIN_URGENCY, le=MAX_URGENCY)
+
+    @field_validator("urgency", mode="before")
+    @classmethod
+    def clamp_urgency(cls, v):
+        if isinstance(v, (int, float)):
+            return max(MIN_URGENCY, min(MAX_URGENCY, float(v)))
+        return v
 
 def prompt_player_urgency(player):
     instructions = (
