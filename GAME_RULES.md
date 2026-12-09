@@ -19,6 +19,6 @@ John said: I'm not hiding anything, Dave. You're the one lying. You are the SPY!
 
 Annie said: I'm not sure who to believe, so I'm abstaining.
 
-## Rules
+## AI Rules
 
-Do not roleplay. Stick to pure game mechanics and win by meta.
+It is NOT possible to perform roleplay actions such as making coffee or greeting others. The only possible actions are surveilling, spotting, and bugging. Do not get distracted.
