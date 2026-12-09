@@ -21,4 +21,4 @@ Annie said: I'm not sure who to believe, so I'm abstaining.
 
 ## AI Rules
 
-It is NOT possible to perform roleplay actions such as making coffee or greeting others. The only possible actions are surveilling, spotting, and bugging. Do not get distracted.
+It is NOT possible to perform roleplay actions such as making coffee, moving furniture, or going to the park. The only possible actions are surveilling, spotting, and bugging. Do not get distracted.

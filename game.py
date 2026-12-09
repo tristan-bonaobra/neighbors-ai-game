@@ -138,6 +138,7 @@ class ChatlogData(BaseModel):
     channel: str
     text: str
 
+bruh # Log everything again, but print only the public channel until the end
 def log_chat(channel, text):
     log(f"<{channel}> {text}")
     chat_log.append(ChatlogData(channel=channel, text=text))
@@ -300,6 +301,8 @@ def departure_phase():
 
     global current_phase
     current_phase = Phase.DEPARTURE
+
+    log_chat("public", "All players are sent out to investigate their neighbors. No one is home today.")
 
     for player in get_remaining_players():
         prompt_player_departure(player)
