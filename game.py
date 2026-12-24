@@ -2,6 +2,7 @@ from pydantic import BaseModel, create_model, Field, field_validator
 from collections import defaultdict
 from enum import Enum, StrEnum
 from datetime import datetime
+from typing import Literal
 from pathlib import Path
 import random
 import ollama
@@ -138,7 +139,6 @@ class ChatlogData(BaseModel):
     channel: str
     text: str
 
-bruh # Log everything again, but print only the public channel until the end
 def log_chat(channel, text):
     log(f"<{channel}> {text}")
     chat_log.append(ChatlogData(channel=channel, text=text))
@@ -401,8 +401,21 @@ def get_next_speaker():
     next_speaker = get_player_by_name(next_speaker_name)
     return next_speaker
 
+# Thanks AI for the list
+DiscussionAction = Literal[
+    # Attack
+    "report/claim",
+    "question/probe",
+    "accuse/push",
+    # Defend
+    "defend/explain",
+    # Heal
+    "support/de-escalate/redirect",
+]
+
 class SpeechResponse(BaseModel):
-    writer_reasoning: str
+    writer_speculation: str
+    action: DiscussionAction
     internal_monologue: str
     speech: str
 
@@ -418,6 +431,7 @@ def prompt_player_discussion(player):
 
     # log_chat("writer", parsed_response.writer_reasoning)
     # log_chat(internal_channel, f"{player.name} thought: {parsed_response.internal_monologue}")
+    log(f"{player.name} wants to {parsed_response.action}")
     log_chat("public", f"{player.name} said: {parsed_response.speech}")
     
     return parsed_response
